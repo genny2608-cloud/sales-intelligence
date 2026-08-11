@@ -2,7 +2,7 @@
 // STATE & QUERY ENGINE — filtri globali e aggregazioni in memoria
 // row: [cIdx, mese, canale, sede, tipo, imp, iva, lrd, nDoc]
 // ============================================================
-import { CANALI, SEDI, TIPI } from "./config.js";
+import { CANALI, SEDI, TIPI, MESI } from "./config.js";
 
 export const state = {
   meta: null,
@@ -59,7 +59,44 @@ function passa(r, f, ignoraMesi = false) {
 export function righeFiltrate(anno, { ignoraMesi = false } = {}) {
   const ds = state.anni[anno];
   if (!ds) return [];
-  return ds.rows.filter(r => passa(r, state.filtri, ignoraMesi));
+  const f = state.filtri;
+  // PARI PERIODO: l'anno di confronto (annoB) viene limitato automaticamente
+  // ai mesi effettivamente presenti nell'anno principale (annoA), così i
+  // KPI e i delta confrontano finestre temporali omogenee (es. Gen–Lug).
+  let meseMax = f.meseA;
+  if (!ignoraMesi && anno === f.annoB && anno !== f.annoA)
+    meseMax = Math.min(meseMax, capConfronto());
+  return ds.rows.filter(r => {
+    if (!f.canali.has(r[2])) return false;
+    if (!f.sedi.has(r[3])) return false;
+    if (!ignoraMesi && (r[1] < f.meseDa || r[1] > meseMax)) return false;
+    return true;
+  });
+}
+
+/** Ultimo mese con dati sull'intero anno (indipendente dai filtri). */
+export function ultimoMeseDatiAnno(anno) {
+  const ds = state.anni[anno];
+  if (!ds) return 0;
+  let max = 0;
+  for (const r of ds.rows) if (Math.abs(r[5]) > 0.005 && r[1] > max) max = r[1];
+  return max;
+}
+
+/** Mese massimo applicato all'anno di confronto (pari periodo con annoA). */
+export function capConfronto() {
+  const f = state.filtri;
+  if (!f.annoB || f.annoB === f.annoA) return 12;
+  return ultimoMeseDatiAnno(f.annoA) || 12;
+}
+
+/** Etichetta dell'anno di confronto, es. "2025 · Gen–Lug" se limitato a pari periodo. */
+export function etichettaB() {
+  const f = state.filtri;
+  if (!f.annoB) return "";
+  const cap = Math.min(f.meseA, capConfronto());
+  if (cap >= f.meseA) return String(f.annoB);
+  return `${f.annoB} · ${MESI[f.meseDa - 1]}–${MESI[cap - 1]}`;
 }
 
 // ---------- aggregazioni ----------
