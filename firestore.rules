@@ -1,0 +1,8 @@
+// Blocco da aggiungere alle regole esistenti del progetto ciro-ricambi-crediti,
+// DENTRO "match /databases/{database}/documents { ... }", accanto agli altri match.
+// Usa le stesse funzioni isOperator()/isAdmin() già definite nelle regole.
+
+match /bi_vendite/{docId} {
+  allow read: if isOperator();
+  allow write: if isAdmin();
+}
