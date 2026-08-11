@@ -2,7 +2,7 @@
 // PAGINA — Trend & Stagionalità
 // ============================================================
 import { MESI, PALETTE } from "../config.js";
-import { state, perMese, perMeseTipo, anniDisponibili, fmtEUR, fmtPct, fmtNum, delta } from "../state.js";
+import { state, perMese, perMeseTipo, anniDisponibili, fmtEUR, fmtPct, fmtNum, delta, ultimoMeseDatiAnno } from "../state.js";
 import { chart, axisX, axisY, tooltipEUR, lineSerie, barSerie } from "../charts.js";
 
 export function renderTrend(el) {
@@ -94,22 +94,29 @@ export function renderTrend(el) {
     series: serieDocs
   });
 
-  // tabella
+  // tabella — i delta si fermano all'ultimo mese con dati dell'anno A (pari periodo)
   const mA = perMese(A), mB = B ? perMese(B) : null;
+  const uA = ultimoMeseDatiAnno(A);
   let cumA = 0, cumB = 0;
   document.querySelector("#tbl-mesi tbody").innerHTML = MESI.map((m, i) => {
     cumA += mA[i];
     let cols = `<td>${m}</td><td><b>${fmtEUR(mA[i])}</b></td>`;
     if (mB) {
       cumB += mB[i];
-      const dAbs = mA[i] - mB[i];
-      const dPct = delta(mA[i], mB[i]);
-      const dCum = delta(cumA, cumB);
-      cols += `<td>${fmtEUR(mB[i])}</td>
-        <td class="${dAbs >= 0 ? "pos" : "neg"}">${fmtEUR(dAbs)}</td>
-        <td class="${(dPct ?? 0) >= 0 ? "pos" : "neg"}">${fmtPct(dPct)}</td>
-        <td>${fmtEUR(cumA)}</td><td>${fmtEUR(cumB)}</td>
-        <td class="${(dCum ?? 0) >= 0 ? "pos" : "neg"}">${fmtPct(dCum)}</td>`;
+      const oltre = uA > 0 && i + 1 > uA;   // mese non ancora presente nell'anno A
+      if (oltre) {
+        cols += `<td>${fmtEUR(mB[i])}</td><td>—</td><td>—</td>
+          <td>${fmtEUR(cumA)}</td><td>${fmtEUR(cumB)}</td><td>—</td>`;
+      } else {
+        const dAbs = mA[i] - mB[i];
+        const dPct = delta(mA[i], mB[i]);
+        const dCum = delta(cumA, cumB);
+        cols += `<td>${fmtEUR(mB[i])}</td>
+          <td class="${dAbs >= 0 ? "pos" : "neg"}">${fmtEUR(dAbs)}</td>
+          <td class="${(dPct ?? 0) >= 0 ? "pos" : "neg"}">${fmtPct(dPct)}</td>
+          <td>${fmtEUR(cumA)}</td><td>${fmtEUR(cumB)}</td>
+          <td class="${(dCum ?? 0) >= 0 ? "pos" : "neg"}">${fmtPct(dCum)}</td>`;
+      }
     } else {
       cols += `<td>${fmtEUR(cumA)}</td>`;
     }

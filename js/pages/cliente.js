@@ -4,7 +4,7 @@
 import { MESI, CANALI, SEDI, PALETTE, TIPI } from "../config.js";
 import {
   state, righeCliente, anniDisponibili, nomeCliente,
-  fmtEUR, fmtPct, fmtNum, delta
+  fmtEUR, fmtPct, fmtNum, delta, capConfronto, etichettaB
 } from "../state.js";
 import { chart, axisX, axisY, tooltipEUR, barSerie, lineSerie } from "../charts.js";
 
@@ -17,14 +17,17 @@ export function renderCliente(el) {
     return;
   }
   const A = state.filtri.annoA, B = state.filtri.annoB;
+  const lB = B ? etichettaB() : "";     // pari periodo, es. "2025 · Gen–Lug"
+  const cap = capConfronto();           // ultimo mese con dati dell'anno A
   const nome = nomeCliente(cod);
   const anni = anniDisponibili();
 
-  // aggregati per anno del cliente
+  // aggregati per anno del cliente (pp = totali limitati a pari periodo, per i confronti)
   const datiAnno = {};
   for (const a of anni) {
     const rr = righeCliente(a, cod);
-    const d = { imp: 0, vendite: 0, rettifiche: 0, nd: 0, mesi: new Array(12).fill(0), canali: new Map(), sedi: new Map() };
+    const d = { imp: 0, vendite: 0, rettifiche: 0, nd: 0, mesi: new Array(12).fill(0), canali: new Map(), sedi: new Map(),
+                pp: { imp: 0, nd: 0, canali: new Map() } };
     for (const r of rr) {
       d.imp += r[5];
       if (r[4] === TIPI.VENDITA) { d.vendite += r[5]; d.nd += r[8]; }
@@ -32,24 +35,31 @@ export function renderCliente(el) {
       d.mesi[r[1] - 1] += r[5];
       d.canali.set(r[2], (d.canali.get(r[2]) || 0) + r[5]);
       d.sedi.set(r[3], (d.sedi.get(r[3]) || 0) + r[5]);
+      if (r[1] <= cap) {
+        d.pp.imp += r[5];
+        if (r[4] === TIPI.VENDITA) d.pp.nd += r[8];
+        d.pp.canali.set(r[2], (d.pp.canali.get(r[2]) || 0) + r[5]);
+      }
     }
     datiAnno[a] = d;
   }
   const dA = datiAnno[A] || { imp: 0, vendite: 0, rettifiche: 0, nd: 0, mesi: [], canali: new Map() };
   const dB = B ? datiAnno[B] : null;
+  // per i confronti si usano i totali pari periodo dell'anno B
+  const dBc = dB ? dB.pp : null;
   const ticket = dA.nd ? dA.vendite / dA.nd : 0;
   const incResi = dA.vendite ? Math.abs(dA.rettifiche) / dA.vendite * 100 : 0;
   const mesiAttivi = dA.mesi.filter(v => Math.abs(v) > 0.005).length;
 
   el.innerHTML = `
   <div class="page-title"><h1>${nome}</h1>
-    <span class="sub">cod. ${cod} · dettaglio ${A}${B ? ` vs ${B}` : ""} (intero anno, filtri canale/sede applicati)</span></div>
+    <span class="sub">cod. ${cod} · dettaglio ${A}${B ? ` vs ${lB} (confronto a pari periodo)` : ""} · filtri canale/sede applicati</span></div>
 
   <div class="kpi-grid">
     <div class="kpi"><div class="k-label">Fatturato netto ${A}</div><div class="k-value">${fmtEUR(dA.imp)}</div>
-      ${dB ? `<div class="k-delta ${dA.imp >= dB.imp ? "up" : "down"}">${fmtPct(delta(dA.imp, dB.imp))} <span class="vs">vs ${B}</span></div>` : ""}</div>
+      ${dBc ? `<div class="k-delta ${dA.imp >= dBc.imp ? "up" : "down"}">${fmtPct(delta(dA.imp, dBc.imp))} <span class="vs">vs ${lB}</span></div>` : ""}</div>
     <div class="kpi cyan"><div class="k-label">Documenti</div><div class="k-value">${fmtNum(dA.nd)}</div>
-      ${dB ? `<div class="k-delta ${dA.nd >= dB.nd ? "up" : "down"}">${fmtPct(delta(dA.nd, dB.nd))} <span class="vs">vs ${B}</span></div>` : ""}</div>
+      ${dBc ? `<div class="k-delta ${dA.nd >= dBc.nd ? "up" : "down"}">${fmtPct(delta(dA.nd, dBc.nd))} <span class="vs">vs ${lB}</span></div>` : ""}</div>
     <div class="kpi green"><div class="k-label">Documento medio</div><div class="k-value">${fmtEUR(ticket)}</div></div>
     <div class="kpi red"><div class="k-label">Resi + Note credito</div><div class="k-value">${fmtEUR(dA.rettifiche)}</div>
       <div class="k-delta">incidenza ${incResi.toFixed(1).replace(".", ",")}%</div></div>
@@ -78,8 +88,8 @@ export function renderCliente(el) {
     <div class="card">
       <h3>Dettaglio per canale e sede · ${A}</h3>
       <div class="tbl-wrap" style="max-height:280px"><table>
-        <thead><tr><th>Canale</th><th>Netto ${A}</th>${B ? `<th>Netto ${B}</th><th>Δ %</th>` : ""}</tr></thead>
-        <tbody>${tabellaCanali(dA, dB, B)}</tbody>
+        <thead><tr><th>Canale</th><th>Netto ${A}</th>${B ? `<th>Netto ${lB}</th><th>Δ %</th>` : ""}</tr></thead>
+        <tbody>${tabellaCanali(dA, dBc, B)}</tbody>
       </table></div>
     </div>
   </div>`;

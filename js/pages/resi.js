@@ -2,12 +2,13 @@
 // PAGINA — Resi & Note Credito
 // ============================================================
 import { MESI, TIPI, CANALI } from "../config.js";
-import { state, righeFiltrate, perMeseTipo, fmtEUR, fmtPct, fmtNum, delta } from "../state.js";
+import { state, righeFiltrate, perMeseTipo, fmtEUR, fmtPct, fmtNum, delta, etichettaB } from "../state.js";
 import { chart, axisX, axisY, tooltipEUR, barSerie, lineSerie } from "../charts.js";
 import { vaiA } from "../app.js";
 
 export function renderResi(el) {
   const A = state.filtri.annoA, B = state.filtri.annoB;
+  const lB = B ? etichettaB() : "";   // pari periodo, es. "2025 · Gen–Lug"
   const dA = analizza(A);
   const dB = B ? analizza(B) : null;
 
@@ -16,14 +17,14 @@ export function renderResi(el) {
 
   el.innerHTML = `
   <div class="page-title"><h1>Resi &amp; Note Credito</h1>
-    <span class="sub">Rettifiche di vendita: resi su corrispettivi + note credito · ${A}${B ? ` vs ${B}` : ""}</span></div>
+    <span class="sub">Rettifiche di vendita: resi su corrispettivi + note credito · ${A}${B ? ` vs ${lB}` : ""}</span></div>
 
   <div class="kpi-grid">
     <div class="kpi red"><div class="k-label">Totale rettifiche ${A}</div><div class="k-value">${fmtEUR(dA.tot)}</div>
-      ${dB ? `<div class="k-delta ${Math.abs(dA.tot) <= Math.abs(dB.tot) ? "up" : "down"}">${fmtPct(delta(Math.abs(dA.tot), Math.abs(dB.tot)))} <span class="vs">vs ${B}</span></div>` : ""}</div>
+      ${dB ? `<div class="k-delta ${Math.abs(dA.tot) <= Math.abs(dB.tot) ? "up" : "down"}">${fmtPct(delta(Math.abs(dA.tot), Math.abs(dB.tot)))} <span class="vs">vs ${lB}</span></div>` : ""}</div>
     <div class="kpi amber"><div class="k-label">Incidenza su vendite</div>
       <div class="k-value">${incA.toFixed(2).replace(".", ",")}%</div>
-      ${incB !== null ? `<div class="k-delta ${incA <= incB ? "up" : "down"}">${B}: ${incB.toFixed(2).replace(".", ",")}%</div>` : ""}</div>
+      ${incB !== null ? `<div class="k-delta ${incA <= incB ? "up" : "down"}">${lB}: ${incB.toFixed(2).replace(".", ",")}%</div>` : ""}</div>
     <div class="kpi"><div class="k-label">Note credito</div><div class="k-value">${fmtEUR(dA.nc)}</div>
       <div class="k-delta">${fmtNum(dA.ncN)} documenti</div></div>
     <div class="kpi cyan"><div class="k-label">Resi corrispettivi</div><div class="k-value">${fmtEUR(dA.resi)}</div>
@@ -80,7 +81,6 @@ function analizza(anno) {
   for (const r of righeFiltrate(anno)) {
     if (r[4] === TIPI.VENDITA) { out.vendite += r[5]; continue; }
     out.tot += r[5];
-    out.mesi[r[1] - 1] += r[5];
     if (r[4] === TIPI.NOTA_CREDITO) { out.nc += r[5]; out.ncN += r[8]; }
     else { out.resi += r[5]; out.resiN += r[8]; }
     const cl = ds.clienti[r[0]];
@@ -89,6 +89,9 @@ function analizza(anno) {
     if (r[4] === TIPI.NOTA_CREDITO) o.nc += r[5]; else o.resi += r[5];
     out.clienti.set(cl.cod, o);
   }
+  // grafico mensile: tutto l'anno (i grafici temporali non subiscono il taglio pari periodo)
+  for (const r of righeFiltrate(anno, { ignoraMesi: true }))
+    if (r[4] !== TIPI.VENDITA) out.mesi[r[1] - 1] += r[5];
   return out;
 }
 

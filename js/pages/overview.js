@@ -4,7 +4,7 @@
 import { MESI, PALETTE } from "../config.js";
 import {
   state, totali, perMese, perGruppoCanale, perCliente, classificaABC,
-  fmtEUR, fmtPct, fmtNum, delta, short, ultimoMeseConDati
+  fmtEUR, fmtPct, fmtNum, delta, short, ultimoMeseConDati, etichettaB
 } from "../state.js";
 import { chart, axisX, axisY, tooltipEUR, lineSerie, barSerie } from "../charts.js";
 import { vaiA } from "../app.js";
@@ -12,6 +12,7 @@ import { vaiA } from "../app.js";
 export function renderOverview(el) {
   const f = state.filtri;
   const A = f.annoA, B = f.annoB;
+  const lB = B ? etichettaB() : null;   // es. "2025 · Gen–Lug" (pari periodo)
   const tA = totali(A);
   const tB = B ? totali(B) : null;
 
@@ -27,16 +28,16 @@ export function renderOverview(el) {
 
   el.innerHTML = `
   <div class="page-title"><h1>Executive Overview</h1>
-    <span class="sub">Imponibile netto (vendite − resi − note credito) · ${A} · ${periodoLbl}${B ? ` · confronto ${B}` : ""}</span></div>
+    <span class="sub">Imponibile netto (vendite − resi − note credito) · ${A} · ${periodoLbl}${B ? ` · confronto ${lB} (pari periodo)` : ""}</span></div>
 
   <div class="kpi-grid">
-    ${kpi("Fatturato netto", fmtEUR(tA.imp), tB ? delta(tA.imp, tB.imp) : null, B, "")}
-    ${kpi("Vendite lorde", fmtEUR(tA.vendite), tB ? delta(tA.vendite, tB.vendite) : null, B, "cyan")}
+    ${kpi("Fatturato netto", fmtEUR(tA.imp), tB ? delta(tA.imp, tB.imp) : null, lB, "")}
+    ${kpi("Vendite lorde", fmtEUR(tA.vendite), tB ? delta(tA.vendite, tB.vendite) : null, lB, "cyan")}
     ${kpi("Resi + Note credito", fmtEUR(tA.rettifiche), null, null, "red",
-      `incidenza ${incResiA.toFixed(1).replace(".", ",")}%${incResiB !== null ? ` <span class="vs">(${B}: ${incResiB.toFixed(1).replace(".", ",")}%)</span>` : ""}`)}
-    ${kpi("Clienti attivi", fmtNum(clientiA.size), tB ? delta(clientiA.size, clientiB.size) : null, B, "green")}
-    ${kpi("Documenti emessi", fmtNum(tA.nDocVendita), tB ? delta(tA.nDocVendita, tB.nDocVendita) : null, B, "amber")}
-    ${kpi("Scontrino / doc medio", fmtEUR(ticketA), ticketB ? delta(ticketA, ticketB) : null, B, "")}
+      `incidenza ${incResiA.toFixed(1).replace(".", ",")}%${incResiB !== null ? ` <span class="vs">(${lB}: ${incResiB.toFixed(1).replace(".", ",")}%)</span>` : ""}`)}
+    ${kpi("Clienti attivi", fmtNum(clientiA.size), tB ? delta(clientiA.size, clientiB.size) : null, lB, "green")}
+    ${kpi("Documenti emessi", fmtNum(tA.nDocVendita), tB ? delta(tA.nDocVendita, tB.nDocVendita) : null, lB, "amber")}
+    ${kpi("Scontrino / doc medio", fmtEUR(ticketA), ticketB ? delta(ticketA, ticketB) : null, lB, "")}
   </div>
 
   <div class="grid cols-32">

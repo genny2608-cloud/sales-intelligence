@@ -1,7 +1,7 @@
 // ============================================================
 // PAGINA — Analisi Clienti (ranking, ABC, nuovi/persi, variazioni)
 // ============================================================
-import { state, perCliente, classificaABC, fmtEUR, fmtPct, fmtNum, delta } from "../state.js";
+import { state, perCliente, classificaABC, fmtEUR, fmtPct, fmtNum, delta, etichettaB } from "../state.js";
 import { vaiA } from "../app.js";
 
 let sortKey = "imp", sortDir = -1, filtroTesto = "", filtroClasse = "", pagina = 0;
@@ -9,6 +9,7 @@ const PER_PAGINA = 50;
 
 export function renderClienti(el) {
   const A = state.filtri.annoA, B = state.filtri.annoB;
+  const lB = B ? etichettaB() : "";   // pari periodo, es. "2025 · Gen–Lug"
   const mapA = perCliente(A);
   const mapB = B ? perCliente(B) : new Map();
 
@@ -47,11 +48,11 @@ export function renderClienti(el) {
 
   <div class="kpi-grid">
     <div class="kpi"><div class="k-label">Clienti attivi ${A}</div><div class="k-value">${fmtNum(mapA.size)}</div>
-      ${B ? `<div class="k-delta ${mapA.size >= mapB.size ? "up" : "down"}">${fmtPct(delta(mapA.size, mapB.size))} <span class="vs">vs ${B}</span></div>` : ""}</div>
+      ${B ? `<div class="k-delta ${mapA.size >= mapB.size ? "up" : "down"}">${fmtPct(delta(mapA.size, mapB.size))} <span class="vs">vs ${lB}</span></div>` : ""}</div>
     <div class="kpi green"><div class="k-label">Nuovi clienti</div><div class="k-value">${B ? fmtNum(nuovi.length) : "—"}</div>
       <div class="k-delta">${B ? fmtEUR(nuovi.reduce((s, c) => s + c.imp, 0)) + " di fatturato" : "serve anno confronto"}</div></div>
     <div class="kpi red"><div class="k-label">Clienti persi</div><div class="k-value">${B ? fmtNum(persi.length) : "—"}</div>
-      <div class="k-delta">${B ? fmtEUR(persi.reduce((s, c) => s + c.impB, 0)) + " persi vs " + B : ""}</div></div>
+      <div class="k-delta">${B ? fmtEUR(persi.reduce((s, c) => s + c.impB, 0)) + " persi vs " + lB : ""}</div></div>
     <div class="kpi cyan"><div class="k-label">In crescita</div><div class="k-value">${B ? fmtNum(inCrescita) : "—"}</div></div>
     <div class="kpi amber"><div class="k-label">In calo</div><div class="k-value">${B ? fmtNum(inCalo) : "—"}</div></div>
     <div class="kpi"><div class="k-label">Classe A (80% fatt.)</div>
@@ -78,7 +79,7 @@ export function renderClienti(el) {
           <th data-k="nome">Cliente</th>
           <th data-k="abc">Classe</th>
           <th data-k="imp">Netto ${A}</th>
-          ${B ? `<th data-k="impB">Netto ${B}</th><th data-k="dAbs">Δ €</th><th data-k="dPct">Δ %</th>` : ""}
+          ${B ? `<th data-k="impB">Netto ${lB}</th><th data-k="dAbs">Δ €</th><th data-k="dPct">Δ %</th>` : ""}
           <th data-k="quota">Quota</th>
           <th data-k="nd">Docs</th>
           <th data-k="ticket">Doc medio</th>

@@ -2,11 +2,12 @@
 // PAGINA — Canali & Sedi
 // ============================================================
 import { MESI, CANALI, PALETTE } from "../config.js";
-import { state, perCanale, perSede, perCanaleMese, fmtEUR, fmtPct, fmtNum, delta } from "../state.js";
+import { state, perCanale, perSede, perCanaleMese, fmtEUR, fmtPct, fmtNum, delta, etichettaB } from "../state.js";
 import { chart, axisX, axisY, tooltipEUR, barSerie } from "../charts.js";
 
 export function renderCanali(el) {
   const A = state.filtri.annoA, B = state.filtri.annoB;
+  const lB = B ? etichettaB() : "";   // pari periodo, es. "2025 · Gen–Lug"
   const canA = perCanale(A);
   const canB = B ? new Map(perCanale(B).map(c => [c.canale, c])) : new Map();
   const sedA = perSede(A);
@@ -14,7 +15,7 @@ export function renderCanali(el) {
 
   el.innerHTML = `
   <div class="page-title"><h1>Canali &amp; Sedi</h1>
-    <span class="sub">Performance per canale di vendita e punto vendita · ${A}${B ? ` vs ${B}` : ""}</span></div>
+    <span class="sub">Performance per canale di vendita e punto vendita · ${A}${B ? ` vs ${lB}` : ""}</span></div>
 
   <div class="card">
     <h3>Evoluzione mensile per canale · ${A}</h3>
@@ -25,13 +26,13 @@ export function renderCanali(el) {
   <div class="grid cols-2">
     <div class="card">
       <h3>Ranking canali</h3>
-      <div class="c-sub">Imponibile netto ${A}${B ? ` (barre) vs ${B} (barre chiare)` : ""}</div>
+      <div class="c-sub">Imponibile netto ${A}${B ? ` (barre) vs ${lB} (barre chiare)` : ""}</div>
       <div id="ca-ch-rank" class="chart tall"></div>
     </div>
     <div class="card">
       <h3>Tabella canali</h3>
       <div class="tbl-wrap" style="max-height:420px"><table>
-        <thead><tr><th>Canale</th><th>Netto ${A}</th>${B ? `<th>Netto ${B}</th><th>Δ %</th>` : ""}<th>Docs</th><th>Quota</th></tr></thead>
+        <thead><tr><th>Canale</th><th>Netto ${A}</th>${B ? `<th>Netto ${lB}</th><th>Δ %</th>` : ""}<th>Docs</th><th>Quota</th></tr></thead>
         <tbody>${tabCanali(canA, canB, B)}</tbody>
       </table></div>
     </div>
@@ -46,7 +47,7 @@ export function renderCanali(el) {
     <div class="card">
       <h3>Tabella sedi</h3>
       <div class="tbl-wrap"><table>
-        <thead><tr><th>Sede</th><th>Netto ${A}</th>${B ? `<th>Netto ${B}</th><th>Δ %</th>` : ""}<th>Docs</th></tr></thead>
+        <thead><tr><th>Sede</th><th>Netto ${A}</th>${B ? `<th>Netto ${lB}</th><th>Δ %</th>` : ""}<th>Docs</th></tr></thead>
         <tbody>${sedA.map(s => {
           const b = sedB.get(s.sede);
           const d = b ? delta(s.imp, b.imp) : null;
