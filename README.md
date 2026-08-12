@@ -35,7 +35,7 @@ sales-intelligence/
 - **Metrica: imponibile netto.** Fatturato contabile → `PNIMPNET` nativo; **corrispettivi e resi** hanno totali ivati → scorporo IVA 22% (`totale / 1,22`), aliquota modificabile in `config.js` (`ALIQUOTA_SCORPORO`).
 - **Vendite nette.** Note di credito (già negative nell'export) e resi su corrispettivi (negativizzati all'import) **riducono** il fatturato di cliente e periodo. Pagina dedicata per l'analisi delle rettifiche.
 - **Esclusioni corrispettivi:** i nominativi **MECCANICO** e **PRIVATO** sono scartati (vendite banco anonime) e quantificati nel report di quadratura.
-- **Canali** (da causale contabile): Fatture / Fatture Web / Fatture Contrassegno / Amazon / eBay / E-commerce / Contrassegno Web / Banco Nola-Saviano-Ottaviano-Truck / Corrispettivi a credito / Resi / Note credito. Mapping completo in `config.js → CAUSALI`; causali nuove non mappate vengono **segnalate all'import** (non perse in silenzio).
+- **Canali** (da causale contabile): Fatture / Fatture Web / Fatture Contrassegno / Amazon / eBay / Sito e-commerce / Contrassegno Web (questi quattro = gruppo **Web B2C**: scontrini vendite online a privati, causali 00081_2_* — già inclusi nel Fatturato contabile, MAI importarli da altri report) / Banco Nola-Saviano-Ottaviano-Truck / Corrispettivi a credito / Resi / Note credito. Mapping completo in `config.js → CAUSALI`; causali nuove non mappate vengono **segnalate all'import** (non perse in silenzio).
 - **Sedi** corrispettivi da suffisso protocollo: CORNO→Nola, CORSA→Saviano, COROT→Ottaviano.
 - **Identità cliente** cross-anno e cross-file tramite codice soggetto (`ba_keysog` / codice in "Intestatario: COD NOME").
 
