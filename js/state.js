@@ -2,7 +2,7 @@
 // STATE & QUERY ENGINE — filtri globali e aggregazioni in memoria
 // row: [cIdx, mese, canale, sede, tipo, imp, iva, lrd, nDoc]
 // ============================================================
-import { CANALI, SEDI, TIPI, MESI } from "./config.js";
+import { CANALI, SEDI, TIPI, MESI, MACRO } from "./config.js";
 
 export const state = {
   meta: null,
@@ -57,9 +57,22 @@ function passa(r, f, ignoraMesi = false) {
   return true;
 }
 
+// PERFORMANCE: il filtraggio delle righe è l'operazione più ripetuta (ogni grafico
+// la richiama). Cache con chiave = anno + filtri correnti; svuotata quando cresce.
+const _cacheFiltri = new Map();
+function _firmaFiltri(anno, ignoraMesi) {
+  const f = state.filtri;
+  return anno + "|" + ignoraMesi + "|" + f.annoA + "|" + f.annoB + "|" + f.meseDa + "|" + f.meseA +
+    "|" + [...f.canali].sort((a, b) => a - b).join(",") +
+    "|" + [...f.sedi].sort((a, b) => a - b).join(",");
+}
+
 export function righeFiltrate(anno, { ignoraMesi = false } = {}) {
   const ds = state.anni[anno];
   if (!ds) return [];
+  const firma = _firmaFiltri(anno, ignoraMesi);
+  const hit = _cacheFiltri.get(firma);
+  if (hit) return hit;
   const f = state.filtri;
   // PARI PERIODO: l'anno di confronto (annoB) viene limitato automaticamente
   // ai mesi effettivamente presenti nell'anno principale (annoA), così i
@@ -67,13 +80,19 @@ export function righeFiltrate(anno, { ignoraMesi = false } = {}) {
   let meseMax = f.meseA;
   if (!ignoraMesi && anno === f.annoB && anno !== f.annoA)
     meseMax = Math.min(meseMax, capConfronto());
-  return ds.rows.filter(r => {
+  const out = ds.rows.filter(r => {
     if (!f.canali.has(r[2])) return false;
     if (!f.sedi.has(r[3])) return false;
     if (!ignoraMesi && (r[1] < f.meseDa || r[1] > meseMax)) return false;
     return true;
   });
+  if (_cacheFiltri.size > 60) _cacheFiltri.clear();
+  _cacheFiltri.set(firma, out);
+  return out;
 }
+
+/** Da chiamare quando i dataset cambiano (import/eliminazione anni). */
+export function invalidaCache() { _cacheFiltri.clear(); }
 
 /** Ultimo mese con dati sull'intero anno (indipendente dai filtri). */
 export function ultimoMeseDatiAnno(anno) {
@@ -126,26 +145,32 @@ export function perMeseTipo(anno) {
   return { vend, rett, docs };
 }
 
+/** Nome canale ai fini di report: i canali con "unifica" confluiscono in un unico totale. */
+export function nomeCanale(k) { return CANALI[k]?.unifica || CANALI[k]?.nome || String(k); }
+
+/** Aggregato per canale (canali "unifica" accorpati, NC/resi nettati per macro). */
 export function perCanale(anno) {
   const out = new Map();
   for (const r of righeFiltrate(anno)) {
-    const k = r[2];
-    const o = out.get(k) || { canale: k, nome: CANALI[k]?.nome || "?", gruppo: CANALI[k]?.gruppo, imp: 0, nd: 0 };
+    const nome = nomeCanale(r[2]);
+    const o = out.get(nome) || { canale: r[2], nome, macro: CANALI[r[2]]?.macro, gruppo: CANALI[r[2]]?.gruppo, imp: 0, nd: 0 };
     o.imp += r[5]; o.nd += r[8];
-    out.set(k, o);
+    out.set(nome, o);
   }
   return [...out.values()].sort((a, b) => b.imp - a.imp);
 }
 
-export function perGruppoCanale(anno) {
-  const out = new Map();
-  for (const c of perCanale(anno)) {
-    const o = out.get(c.gruppo) || { gruppo: c.gruppo, imp: 0, nd: 0 };
-    o.imp += c.imp; o.nd += c.nd;
-    out.set(c.gruppo, o);
+/** Aggregato per i 4 macro-canali (Fatturato · Web · Corrispettivi · Banco), NC e resi nettati. */
+export function perMacro(anno) {
+  const out = MACRO.map((nome, i) => ({ macro: i, gruppo: nome, imp: 0, nd: 0 }));
+  for (const r of righeFiltrate(anno)) {
+    const m = CANALI[r[2]]?.macro ?? 0;
+    out[m].imp += r[5]; out[m].nd += r[8];
   }
-  return [...out.values()].sort((a, b) => b.imp - a.imp);
+  return out.filter(g => Math.abs(g.imp) > 0.005 || g.nd > 0).sort((a, b) => b.imp - a.imp);
 }
+// retro-compatibilità: il "gruppo canale" nei report coincide ora col macro-canale
+export const perGruppoCanale = perMacro;
 
 export function perSede(anno) {
   const out = new Map();
@@ -165,6 +190,22 @@ export function perCanaleMese(anno) {
     if (!arr) { arr = new Array(12).fill(0); out.set(r[2], arr); }
     arr[r[1] - 1] += r[5];
   }
+  return out;
+}
+
+/** Macro-canale → array 12 mesi (imponibile netto). */
+export function perMacroMese(anno) {
+  const out = MACRO.map(() => new Array(12).fill(0));
+  for (const r of righeFiltrate(anno, { ignoraMesi: true }))
+    out[CANALI[r[2]]?.macro ?? 0][r[1] - 1] += r[5];
+  return out;
+}
+
+/** Sede → array 12 mesi (imponibile netto). */
+export function perSedeMese(anno) {
+  const out = SEDI.map(() => new Array(12).fill(0));
+  for (const r of righeFiltrate(anno, { ignoraMesi: true }))
+    out[r[3]][r[1] - 1] += r[5];
   return out;
 }
 

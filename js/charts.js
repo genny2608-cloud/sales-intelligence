@@ -6,9 +6,20 @@ import { fmtEUR, short } from "./state.js";
 
 const istanze = new Map();
 
-export function chart(elId, option) {
-  const el = document.getElementById(elId);
-  if (!el) return null;
+// PERFORMANCE — lazy rendering: i grafici fuori viewport vengono inizializzati
+// solo quando stanno per diventare visibili (cambio sezione molto più rapido).
+const inAttesa = new Map();   // elemento DOM → { elId, option }
+const observer = typeof IntersectionObserver !== "undefined"
+  ? new IntersectionObserver(entries => {
+      for (const e of entries) {
+        if (!e.isIntersecting) continue;
+        const p = inAttesa.get(e.target);
+        if (p) { inAttesa.delete(e.target); observer.unobserve(e.target); creaChart(e.target, p.elId, p.option); }
+      }
+    }, { rootMargin: "200px" })
+  : null;
+
+function creaChart(el, elId, option) {
   let c = istanze.get(elId);
   if (c && c.getDom() !== el) { c.dispose(); c = null; }
   if (!c) {
@@ -17,6 +28,31 @@ export function chart(elId, option) {
   }
   c.setOption(deepMergeBase(option), true);
   return c;
+}
+
+export function chart(elId, option) {
+  const el = document.getElementById(elId);
+  if (!el) return null;
+  const esistente = istanze.get(elId);
+  // già inizializzato sullo stesso nodo → aggiornamento diretto (veloce)
+  if (esistente && esistente.getDom() === el) { esistente.setOption(deepMergeBase(option), true); return esistente; }
+  // sotto la piega → rimanda l'inizializzazione a quando entra in viewport
+  if (observer) {
+    const rect = el.getBoundingClientRect();
+    const visibile = rect.top < innerHeight + 100 && rect.bottom > -100;
+    if (!visibile) { inAttesa.set(el, { elId, option }); observer.observe(el); return null; }
+  }
+  return creaChart(el, elId, option);
+}
+
+/** Elimina le istanze il cui nodo non è più nel DOM (chiamata a ogni cambio pagina). */
+export function pruneCharts() {
+  for (const [id, c] of istanze) {
+    if (!document.body.contains(c.getDom())) { try { c.dispose(); } catch (e) {} istanze.delete(id); }
+  }
+  for (const [el] of inAttesa) {
+    if (!document.body.contains(el)) { observer?.unobserve(el); inAttesa.delete(el); }
+  }
 }
 
 export function resizeAll() { istanze.forEach(c => { try { c.resize(); } catch (e) {} }); }

@@ -89,7 +89,8 @@ export function parseFatturato(righe, annoAtteso) {
 export function parseCorrispettivi(righe, annoAtteso, isReso) {
   const movs = [];
   const stats = { righe: 0, importate: 0, scartate: 0, esclusi: 0, fuoriAnno: 0,
-                  totLordo: 0, totImponibile: 0, totImposta: 0, totEsclusi: 0 };
+                  totLordo: 0, totImponibile: 0, totImposta: 0, totEsclusi: 0,
+                  suffissiIgnoti: {} };
   const divisore = 1 + ALIQUOTA_SCORPORO / 100;
 
   for (let i = 1; i < righe.length; i++) {
@@ -112,7 +113,10 @@ export function parseCorrispettivi(righe, annoAtteso, isReso) {
     const lrd = segno * lordoAbs;
     const imp = Math.round((lrd / divisore) * 100) / 100;
     const iva = Math.round((lrd - imp) * 100) / 100;
-    const sede = SUFFISSO_SEDE[pulisci(r[4]).toUpperCase()] || 0;
+    const suff = pulisci(r[4]).toUpperCase();
+    const sede = SUFFISSO_SEDE[suff] ?? 0;
+    if (SUFFISSO_SEDE[suff] === undefined)   // documento importato ma segnalato: sede non classificabile
+      stats.suffissiIgnoti[suff || "(vuoto)"] = (stats.suffissiIgnoti[suff || "(vuoto)"] || 0) + 1;
 
     movs.push({
       cod, nome: nome || cod,

@@ -2,10 +2,10 @@
 // APP — bootstrap, router hash, filtri globali
 // ============================================================
 import { CANALI, SEDI, MESI_FULL } from "./config.js";
-import { state, onChange, notify, anniDisponibili } from "./state.js";
+import { state, onChange, notify, anniDisponibili, invalidaCache } from "./state.js";
 import { isConfigured, leggiMeta, caricaDataset } from "./firestore.js";
 import { initAuth } from "./auth.js";
-import { resizeAll } from "./charts.js";
+import { resizeAll, pruneCharts } from "./charts.js";
 import { renderOverview } from "./pages/overview.js";
 import { renderTrend } from "./pages/trend.js";
 import { renderClienti } from "./pages/clienti.js";
@@ -13,6 +13,7 @@ import { renderCliente } from "./pages/cliente.js";
 import { renderCanali } from "./pages/canali.js";
 import { renderResi } from "./pages/resi.js";
 import { renderConfronto } from "./pages/confronto.js";
+import { renderPivot } from "./pages/pivot.js";
 import { renderImport } from "./pages/import.js";
 
 const PAGES = {
@@ -23,6 +24,7 @@ const PAGES = {
   canali: renderCanali,
   resi: renderResi,
   confronto: renderConfronto,
+  pivot: renderPivot,
   import: renderImport
 };
 
@@ -59,6 +61,7 @@ function render() {
     return;
   }
   PAGES[p](el);
+  pruneCharts();                              // libera i grafici della pagina precedente
   requestAnimationFrame(() => resizeAll());
 }
 
@@ -215,6 +218,7 @@ async function caricaTutto() {
       const ds = await caricaDataset(a, state.meta.anni[a]);
       if (ds) state.anni[a] = ds;
     }
+    invalidaCache();
     if (anni.length) toast(`Dati caricati: ${anni.join(", ")}`, "ok");
   } catch (err) {
     console.error(err);
@@ -240,6 +244,7 @@ initAuth(
     datiCaricati = false;
     state.anni = {};
     state.meta = null;
+    invalidaCache();
     document.getElementById("page").innerHTML = "";
     aggiornaFiltriUI();
   }
