@@ -2,8 +2,8 @@
 // APP — bootstrap, router hash, filtri globali
 // ============================================================
 import { CANALI, SEDI, MESI_FULL } from "./config.js";
-import { state, onChange, notify, anniDisponibili, applicaWeb } from "./state.js";
-import { isConfigured, leggiMeta, caricaDataset, caricaWeb } from "./firestore.js";
+import { state, onChange, notify, anniDisponibili } from "./state.js";
+import { isConfigured, leggiMeta, caricaDataset } from "./firestore.js";
 import { initAuth } from "./auth.js";
 import { resizeAll } from "./charts.js";
 import { renderOverview } from "./pages/overview.js";
@@ -210,19 +210,10 @@ async function caricaTutto() {
   page.innerHTML = `<div class="spinner"></div>`;
   try {
     state.meta = await leggiMeta();
-    const anniDs = Object.keys(state.meta?.anni || {}).map(Number);
-    const anniWeb = Object.keys(state.meta?.web || {}).map(Number);
-    const anni = [...new Set([...anniDs, ...anniWeb])].sort((a, b) => b - a);
+    const anni = Object.keys(state.meta?.anni || {}).map(Number).sort((a, b) => b - a);
     for (const a of anni) {
-      if (state.meta?.anni?.[a]) {
-        const ds = await caricaDataset(a, state.meta.anni[a]);
-        if (ds) state.anni[a] = ds;
-      }
-      if (state.meta?.web?.[a]) {
-        const w = await caricaWeb(a);
-        if (w) state.web[a] = w;
-      }
-      applicaWeb(a);   // innesta i corrispettivi web nel dataset in memoria
+      const ds = await caricaDataset(a, state.meta.anni[a]);
+      if (ds) state.anni[a] = ds;
     }
     if (anni.length) toast(`Dati caricati: ${anni.join(", ")}`, "ok");
   } catch (err) {
