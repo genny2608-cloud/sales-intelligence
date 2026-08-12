@@ -4,7 +4,7 @@
 import { CLIENTI_ESCLUSI, ALIQUOTA_SCORPORO } from "../config.js";
 import { leggiCSV, parseFatturato, parseCorrispettivi, aggrega } from "../parse.js";
 import { isConfigured, salvaDataset, eliminaAnno, leggiMeta, caricaDataset } from "../firestore.js";
-import { state, fmtEUR2, fmtNum, anniDisponibili } from "../state.js";
+import { state, fmtEUR2, fmtNum, anniDisponibili, invalidaCache } from "../state.js";
 import { toast, aggiornaFiltriUI } from "../app.js";
 
 // stato locale
@@ -157,16 +157,29 @@ function reportHTML(anno, s, dataset) {
       importate <b>${fmtNum(c.importate)}</b>, escluse ${CLIENTI_ESCLUSI.join("/")} <b>${fmtNum(c.esclusi)}</b>
       (${fmtEUR2(c.totEsclusi)}), fuori anno ${fmtNum(c.fuoriAnno)}<br>
       Lordo <b>${fmtEUR2(c.totLordo)}</b> · Imponibile scorporato <b>${fmtEUR2(c.totImponibile)}</b> · IVA <b>${fmtEUR2(c.totImposta)}</b></div>`);
+    blocchi.push(avvisoSuffissi(c, "Corrispettivi"));
   }
   if (s.resi) {
     const r = s.resi;
     blocchi.push(`<div class="ok-box quadratura"><b>Resi su corrispettivi</b> — righe ${fmtNum(r.righe)},
       importati <b>${fmtNum(r.importate)}</b>, esclusi ${fmtNum(r.esclusi)} (${fmtEUR2(r.totEsclusi)})<br>
       Lordo <b>${fmtEUR2(r.totLordo)}</b> · Imponibile <b>${fmtEUR2(r.totImponibile)}</b> (segno negativo = riduzione fatturato)</div>`);
+    blocchi.push(avvisoSuffissi(r, "Resi"));
   }
   blocchi.push(`<div class="ok-box"><b>Dataset ${anno} pronto:</b> ${fmtNum(dataset.rows.length)} righe aggregate ·
     ${fmtNum(dataset.clienti.length)} clienti · ~${(JSON.stringify(dataset).length / 1024).toFixed(0)} KB</div>`);
-  return blocchi.join("");
+  return blocchi.filter(Boolean).join("");
+}
+
+// Documenti con suffisso protocollo non mappato: importati in "Centrale / non
+// attribuita" ma SEGNALATI (mai esclusi silenziosamente).
+function avvisoSuffissi(stats, etichetta) {
+  const ignoti = Object.entries(stats.suffissiIgnoti || {});
+  if (!ignoti.length) return "";
+  return `<div class="warn-box"><b>${etichetta}: suffissi protocollo non mappati</b> —
+    documenti importati in sede "Centrale / non attribuita":<br>
+    ${ignoti.map(([k, v]) => `${k} → ${v} righe`).join("<br>")}<br>
+    <small>Aggiungi il suffisso in js/config.js → SUFFISSO_SEDE per attribuirli alla sede corretta.</small></div>`;
 }
 
 async function upload() {
@@ -180,6 +193,7 @@ async function upload() {
       p => prog.firstElementChild.style.width = (p * 100).toFixed(0) + "%");
     state.meta = meta;
     state.anni[risultato.dataset.anno] = risultato.dataset;
+    invalidaCache();
     document.getElementById("im-esito").innerHTML =
       `<div class="ok-box">✓ Anno ${risultato.dataset.anno} caricato su Firestore
        (${meta.anni[risultato.dataset.anno].chunks} documenti). Le dashboard sono aggiornate.</div>`;
@@ -218,6 +232,7 @@ function bindElimina() {
     try {
       await eliminaAnno(anno);
       delete state.anni[anno];
+      invalidaCache();
       state.meta = await leggiMeta();
       document.getElementById("im-anni").innerHTML = listaAnni();
       bindElimina();

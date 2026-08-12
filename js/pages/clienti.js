@@ -1,7 +1,8 @@
 // ============================================================
 // PAGINA — Analisi Clienti (ranking, ABC, nuovi/persi, variazioni)
 // ============================================================
-import { state, perCliente, classificaABC, fmtEUR, fmtPct, fmtNum, delta, etichettaB } from "../state.js";
+import { state, perCliente, classificaABC, fmtEUR, fmtPct, fmtNum, delta, etichettaB, short } from "../state.js";
+import { chart } from "../charts.js";
 import { vaiA } from "../app.js";
 
 let sortKey = "imp", sortDir = -1, filtroTesto = "", filtroClasse = "", pagina = 0;
@@ -58,6 +59,25 @@ export function renderClienti(el) {
     <div class="kpi"><div class="k-label">Classe A (80% fatt.)</div>
       <div class="k-value">${fmtNum(listaA.filter(c => c.abc === "A").length)}</div>
       <div class="k-delta">clienti generano l'80% del fatturato</div></div>
+  </div>
+
+  <div class="grid cols-2">
+    <div class="card">
+      <h3>Top 10 in crescita ${B ? `· ${A} vs ${lB}` : ""}</h3>
+      <div class="c-sub">${B ? "Maggior aumento assoluto di fatturato netto — clic per dettaglio" : "Seleziona un anno di confronto nei filtri"}</div>
+      <div id="clx-ch-up" class="chart"></div>
+    </div>
+    <div class="card">
+      <h3>Top 10 in calo ${B ? `· ${A} vs ${lB}` : ""}</h3>
+      <div class="c-sub">${B ? "Maggior riduzione assoluta di fatturato netto — clic per dettaglio" : "Seleziona un anno di confronto nei filtri"}</div>
+      <div id="clx-ch-down" class="chart"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Concentrazione del fatturato (Pareto) · ${A}</h3>
+    <div class="c-sub">Quota cumulata dei primi 20 clienti — misura la dipendenza commerciale (regola 80/20)</div>
+    <div id="clx-ch-pareto" class="chart"></div>
   </div>
 
   <div class="card">
@@ -152,6 +172,75 @@ export function renderClienti(el) {
   document.getElementById("cl-classe").onchange = e => { filtroClasse = e.target.value; pagina = 0; disegna(); };
   document.getElementById("cl-export").onclick = () => esportaCSV(applica(), A, B);
   disegna();
+
+  // ---- ranking crescita / calo assoluto vs anno precedente
+  if (B) {
+    const up = righe.filter(r => r.dAbs > 0).sort((x, y) => y.dAbs - x.dAbs).slice(0, 10);
+    const down = righe.filter(r => r.dAbs < 0).sort((x, y) => x.dAbs - y.dAbs).slice(0, 10);
+    barreMovers("clx-ch-up", up, "#2dd4a0");
+    barreMovers("clx-ch-down", down, "#ff5c7a");
+  } else {
+    ["clx-ch-up", "clx-ch-down"].forEach(id =>
+      document.getElementById(id).innerHTML = `<div class="empty" style="padding:40px 10px"><p>Nessun confronto selezionato.</p></div>`);
+  }
+
+  // ---- Pareto: top 20 clienti, barre + curva quota cumulata
+  const top20 = listaA.slice(0, 20);
+  const totA = listaA.reduce((s, c) => s + Math.max(c.imp, 0), 0) || 1;
+  let cum = 0;
+  const curva = top20.map(c => { cum += Math.max(c.imp, 0); return Math.round(cum / totA * 1000) / 10; });
+  chart("clx-ch-pareto", {
+    legend: false,
+    grid: { left: 10, right: 50, top: 30, bottom: 10, containLabel: true },
+    tooltip: {
+      trigger: "axis", axisPointer: { type: "shadow" },
+      formatter: par => {
+        const i = par[0].dataIndex;
+        return `<b>${top20[i].nome}</b><br>Netto: <b>${fmtEUR(top20[i].imp)}</b> (quota ${top20[i].quota.toFixed(1).replace(".", ",")}%)<br>` +
+               `Quota cumulata primi ${i + 1}: <b>${String(curva[i]).replace(".", ",")}%</b>`;
+      }
+    },
+    xAxis: { type: "category", data: top20.map((c, i) => i + 1), axisLabel: { color: "#8b94b8", fontSize: 10 } },
+    yAxis: [
+      { type: "value", splitLine: { lineStyle: { color: "rgba(255,255,255,.06)" } }, axisLabel: { color: "#8b94b8", fontSize: 11, formatter: v => short(v) } },
+      { type: "value", max: 100, splitLine: { show: false }, axisLabel: { formatter: "{value}%", color: "#8b94b8", fontSize: 11 } }
+    ],
+    series: [
+      { type: "bar", data: top20.map(c => Math.round(c.imp * 100) / 100), barMaxWidth: 26, itemStyle: { color: "#4f8cff", borderRadius: [4, 4, 0, 0] } },
+      { type: "line", yAxisIndex: 1, data: curva, smooth: true, symbol: "circle", symbolSize: 5,
+        lineStyle: { width: 2.5, color: "#ffb547" }, itemStyle: { color: "#ffb547" },
+        markLine: { silent: true, symbol: "none", label: { formatter: "80%", color: "#8b94b8" },
+          lineStyle: { color: "rgba(255,181,71,.5)", type: "dashed" }, data: [{ yAxis: 80 }] } }
+    ]
+  });
+}
+
+function barreMovers(id, dati, colore) {
+  const c = chart(id, {
+    legend: false,
+    tooltip: {
+      trigger: "axis", axisPointer: { type: "shadow" },
+      formatter: par => {
+        const m = dati.slice().reverse()[par[0].dataIndex];
+        return `<b>${m.nome}</b><br>Δ: <b>${fmtEUR(m.dAbs)}</b> (${m.dPct === Infinity ? "nuovo" : fmtPct(m.dPct)})<br>` +
+               `${fmtEUR(m.impB)} → ${fmtEUR(m.imp)}`;
+      }
+    },
+    grid: { left: 10, right: 80 },
+    xAxis: { type: "value", splitLine: { lineStyle: { color: "rgba(255,255,255,.06)" } }, axisLabel: { color: "#8b94b8", formatter: v => v / 1000 + "k" } },
+    yAxis: {
+      type: "category",
+      data: dati.slice().reverse().map(m => m.nome.length > 24 ? m.nome.slice(0, 23) + "…" : m.nome),
+      axisLabel: { color: "#e8ecf8", fontSize: 11 }, axisLine: { show: false }, axisTick: { show: false }
+    },
+    series: [{
+      type: "bar", barMaxWidth: 18,
+      itemStyle: { color: colore, borderRadius: [0, 5, 5, 0] },
+      data: dati.slice().reverse().map(m => Math.round(m.dAbs * 100) / 100),
+      label: { show: true, position: "right", color: "#8b94b8", fontSize: 10, formatter: p => fmtEUR(p.value) }
+    }]
+  });
+  if (c) c.on("click", p => vaiA("cliente", dati.slice().reverse()[p.dataIndex].cod));
 }
 
 function esportaCSV(righe, A, B) {

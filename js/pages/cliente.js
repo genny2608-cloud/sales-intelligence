@@ -3,7 +3,7 @@
 // ============================================================
 import { MESI, CANALI, SEDI, PALETTE, TIPI } from "../config.js";
 import {
-  state, righeCliente, anniDisponibili, nomeCliente,
+  state, righeCliente, anniDisponibili, nomeCliente, nomeCanale,
   fmtEUR, fmtPct, fmtNum, delta, capConfronto, etichettaB
 } from "../state.js";
 import { chart, axisX, axisY, tooltipEUR, barSerie, lineSerie } from "../charts.js";
@@ -68,8 +68,8 @@ export function renderCliente(el) {
 
   <div class="grid cols-32">
     <div class="card">
-      <h3>Andamento mensile</h3>
-      <div class="c-sub">Imponibile netto per mese — tutti gli anni caricati</div>
+      <h3>Andamento mensile ${A}${B ? ` vs ${B}` : ""}</h3>
+      <div class="c-sub">Barre affiancate anno corrente vs precedente — tooltip con variazione assoluta e %</div>
       <div id="cl-ch-mesi" class="chart"></div>
     </div>
     <div class="card">
@@ -81,10 +81,18 @@ export function renderCliente(el) {
 
   <div class="grid cols-2">
     <div class="card">
+      <h3>Cumulato progressivo YTD ${A}${B ? ` vs ${B}` : ""}</h3>
+      <div class="c-sub">Come evolve il fatturato del cliente rispetto allo stesso periodo dell'anno precedente</div>
+      <div id="cl-ch-cum" class="chart short"></div>
+    </div>
+    <div class="card">
       <h3>Storico annuale</h3>
       <div class="c-sub">Fatturato netto per anno (a parità di filtri)</div>
       <div id="cl-ch-anni" class="chart short"></div>
     </div>
+  </div>
+
+  <div class="grid cols-2">
     <div class="card">
       <h3>Dettaglio per canale e sede · ${A}</h3>
       <div class="tbl-wrap" style="max-height:280px"><table>
@@ -92,19 +100,85 @@ export function renderCliente(el) {
         <tbody>${tabellaCanali(dA, dBc, B)}</tbody>
       </table></div>
     </div>
+    <div class="card">
+      <h3>Variazione mensile ${B ? `${A} vs ${B}` : ""}</h3>
+      <div class="c-sub">${B ? "Delta assoluto per mese — verde cresce, rosso cala" : "Seleziona un anno di confronto nei filtri"}</div>
+      <div id="cl-ch-delta" class="chart short"></div>
+    </div>
   </div>`;
 
-  // mensile multi-anno
+  // ---- istogramma mensile A vs B: barre affiancate, colori distinti,
+  //      tooltip con variazione vs stesso mese anno precedente (€ e %)
+  const mesiA = dA.mesi || new Array(12).fill(0);
+  const mesiB = dB ? dB.mesi : null;
+  const serieMesi = [barSerie(String(A), mesiA.map(r2), PALETTE[0])];
+  if (mesiB) serieMesi.push(barSerie(String(B), mesiB.map(r2), PALETTE[1]));
   chart("cl-ch-mesi", {
-    tooltip: tooltipEUR, xAxis: axisX(MESI), yAxis: axisY(),
-    series: anni.map((a, i) =>
-      a === A
-        ? barSerie(String(a), (datiAnno[a]?.mesi || []).map(r2), PALETTE[0])
-        : lineSerie(String(a), (datiAnno[a]?.mesi || []).map(r2), PALETTE[(i % (PALETTE.length - 1)) + 1]))
+    tooltip: {
+      trigger: "axis", axisPointer: { type: "shadow" },
+      formatter: par => {
+        const m = par[0].dataIndex;
+        let html = `<b>${MESI[m]}</b><br>` + par.map(p =>
+          `${p.marker} ${p.seriesName}: <b>${fmtEUR(p.value || 0)}</b>`).join("<br>");
+        if (mesiB) {
+          const dAbs = mesiA[m] - mesiB[m];
+          const dPct = delta(mesiA[m], mesiB[m]);
+          html += `<br><span style="color:${dAbs >= 0 ? "#2dd4a0" : "#ff5c7a"}">Δ vs ${B}: <b>${fmtEUR(dAbs)}</b>` +
+                  ` (${dPct === null ? "—" : fmtPct(dPct)})</span>`;
+        }
+        return html;
+      }
+    },
+    xAxis: axisX(MESI), yAxis: axisY(),
+    series: serieMesi
   });
 
-  // mix canali donut
-  const mix = [...dA.canali.entries()].filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
+  // ---- cumulato progressivo YTD A vs B (pari periodo)
+  const cum = arr => { let s = 0; return arr.map(v => { s += v; return r2(s); }); };
+  const serieCum = [lineSerie(String(A), cum(mesiA), PALETTE[0], true)];
+  if (mesiB) serieCum.push(lineSerie(String(B), cum(mesiB), PALETTE[1]));
+  chart("cl-ch-cum", {
+    tooltip: {
+      trigger: "axis",
+      formatter: par => {
+        const m = par[0].dataIndex;
+        let html = `<b>${MESI[m]} (cumulato)</b><br>` + par.map(p =>
+          `${p.marker} ${p.seriesName}: <b>${fmtEUR(p.value || 0)}</b>`).join("<br>");
+        if (par.length === 2) {
+          const dAbs = par[0].value - par[1].value;
+          const dPct = delta(par[0].value, par[1].value);
+          html += `<br><span style="color:${dAbs >= 0 ? "#2dd4a0" : "#ff5c7a"}">Δ YTD: <b>${fmtEUR(dAbs)}</b>` +
+                  ` (${dPct === null ? "—" : fmtPct(dPct)})</span>`;
+        }
+        return html;
+      }
+    },
+    xAxis: axisX(MESI), yAxis: axisY(), series: serieCum
+  });
+
+  // ---- delta mensile assoluto
+  if (mesiB) {
+    const uMese = Math.max(cap, 1);
+    const dd = mesiA.map((v, i) => i < uMese ? r2(v - mesiB[i]) : null);
+    chart("cl-ch-delta", {
+      legend: false, tooltip: tooltipEUR,
+      xAxis: axisX(MESI), yAxis: axisY(),
+      series: [{
+        type: "bar", data: dd,
+        itemStyle: { color: p => (p.value ?? 0) >= 0 ? "#2dd4a0" : "#ff5c7a", borderRadius: [4, 4, 0, 0] },
+        barMaxWidth: 30
+      }]
+    });
+  } else {
+    document.getElementById("cl-ch-delta").innerHTML =
+      `<div class="empty" style="padding:40px 10px"><p>Nessun anno di confronto selezionato.</p></div>`;
+  }
+
+  // mix canali donut (canali "unifica" accorpati)
+  const mixMap = new Map();
+  for (const [k, v] of dA.canali.entries())
+    mixMap.set(nomeCanale(k), (mixMap.get(nomeCanale(k)) || 0) + v);
+  const mix = [...mixMap.entries()].filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
   chart("cl-ch-canali", {
     legend: { bottom: 0, top: undefined },
     tooltip: { trigger: "item", valueFormatter: v => fmtEUR(v) },
@@ -112,7 +186,7 @@ export function renderCliente(el) {
       type: "pie", radius: ["45%", "70%"], center: ["50%", "44%"],
       label: { color: "#e8ecf8", fontSize: 11 },
       itemStyle: { borderColor: "#0f1630", borderWidth: 2 },
-      data: mix.map(([k, v]) => ({ name: CANALI[k]?.nome || k, value: r2(v) }))
+      data: mix.map(([nome, v]) => ({ name: nome, value: r2(v) }))
     }]
   });
 
@@ -132,13 +206,20 @@ export function renderCliente(el) {
 }
 
 function tabellaCanali(dA, dB, B) {
-  const chiavi = new Set([...dA.canali.keys(), ...(dB ? dB.canali.keys() : [])]);
+  // accorpa i canali "unifica" (es. Contrassegno) su entrambi gli anni
+  const somma = (map) => {
+    const out = new Map();
+    if (map) for (const [k, v] of map.entries()) out.set(nomeCanale(k), (out.get(nomeCanale(k)) || 0) + v);
+    return out;
+  };
+  const mA = somma(dA.canali), mB = somma(dB?.canali);
+  const chiavi = new Set([...mA.keys(), ...mB.keys()]);
   return [...chiavi]
-    .map(k => ({ k, a: dA.canali.get(k) || 0, b: dB ? dB.canali.get(k) || 0 : 0 }))
+    .map(nome => ({ nome, a: mA.get(nome) || 0, b: mB.get(nome) || 0 }))
     .sort((x, y) => y.a - x.a)
-    .map(({ k, a, b }) => {
+    .map(({ nome, a, b }) => {
       const d = B && b ? delta(a, b) : null;
-      return `<tr><td>${CANALI[k]?.nome || k}</td><td><b>${fmtEUR(a)}</b></td>
+      return `<tr><td>${nome}</td><td><b>${fmtEUR(a)}</b></td>
         ${B ? `<td>${fmtEUR(b)}</td><td class="${(d ?? 0) >= 0 ? "pos" : "neg"}">${d === null ? (a ? "nuovo" : "—") : fmtPct(d)}</td>` : ""}</tr>`;
     }).join("");
 }
