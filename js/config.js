@@ -38,8 +38,16 @@ export const CANALI = [
   { id: 10, nome: "Banco Truck",           gruppo: "Banco" },
   { id: 11, nome: "Corrispettivi a credito", gruppo: "Corrispettivi" },
   { id: 12, nome: "Resi corrispettivi",    gruppo: "Rettifiche" },
-  { id: 13, nome: "Note credito",          gruppo: "Rettifiche" }
+  { id: 13, nome: "Note credito",          gruppo: "Rettifiche" },
+  { id: 14, nome: "Corrispettivi Web",     gruppo: "E-commerce" }
 ];
+
+// ---------- Corrispettivi Web (vendite online a privati) ----------
+// Tracciato "Prospetto del venduto" per intestatario: valori GIÀ imponibili
+// (nessuno scorporo). Il file non contiene date → si carica un CSV per mese.
+// Tutti gli acquirenti confluiscono in un unico cliente contenitore.
+export const CANALE_WEB = 14;
+export const CLIENTE_WEB = { cod: "WEB", nome: "Vendite Web (privati)" };
 
 // ---------- Sedi (indice fisso) ----------
 export const SEDI = ["N/D", "Nola", "Saviano", "Ottaviano", "Truck"];
@@ -75,4 +83,4 @@ export const MESI = ["Gen","Feb","Mar","Apr","Mag","Giu","Lug","Ago","Set","Ott"
 export const MESI_FULL = ["Gennaio","Febbraio","Marzo","Aprile","Maggio","Giugno","Luglio","Agosto","Settembre","Ottobre","Novembre","Dicembre"];
 
 // Palette grafici
-export const PALETTE = ["#4f8cff","#7c5cff","#2dd4a0","#ffb547","#38d0e0","#ff5c7a","#a3e635","#f472b6","#94a3b8","#fb923c","#60a5fa","#c084fc","#34d399","#fbbf24"];
+export const PALETTE = ["#4f8cff","#7c5cff","#2dd4a0","#ffb547","#38d0e0","#ff5c7a","#a3e635","#f472b6","#94a3b8","#fb923c","#60a5fa","#c084fc","#34d399","#fbbf24","#22d3ee"];

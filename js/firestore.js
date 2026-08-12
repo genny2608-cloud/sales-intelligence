@@ -41,9 +41,10 @@ export async function salvaDataset(dataset, statsImport, onProgress) {
   for (let i = 0; i < json.length; i += CHUNK_SIZE) chunks.push(json.slice(i, i + CHUNK_SIZE));
 
   // elimina eventuali chunk precedenti in eccesso
+  // (solo i chunk "anno_*": i documenti "web_*" hanno vita propria)
   const old = await getDocs(query(collection(d, COLLECTION), where("anno", "==", anno)));
   const daEliminare = [];
-  old.forEach(s => { if (s.id !== "meta") daEliminare.push(s.id); });
+  old.forEach(s => { if (s.id !== "meta" && s.id.startsWith("anno_")) daEliminare.push(s.id); });
 
   for (let i = 0; i < chunks.length; i++) {
     await setDoc(doc(d, COLLECTION, `anno_${anno}_c${i}`), {
@@ -99,6 +100,66 @@ export async function caricaDataset(anno, metaAnno) {
       JSON.stringify({ ts: metaAnno ? metaAnno.aggiornatoIl : "", dataset }));
   } catch (e) { /* quota piena */ }
   return dataset;
+}
+
+// ============================================================
+// CORRISPETTIVI WEB — un documento per anno (web_{anno}), con i
+// totali per mese: { mesi: { "1": {imp, iva, lrd, nd}, ... } }.
+// Documento piccolo (12 righe max): nessun chunking necessario.
+// Indipendente dai chunk "anno_*": l'import dei 3 file annuali
+// non lo tocca, e viceversa.
+// ============================================================
+
+export async function caricaWeb(anno) {
+  const snap = await getDoc(doc(getDb(), COLLECTION, `web_${anno}`));
+  return snap.exists() ? snap.data() : null;
+}
+
+/** Salva/sostituisce i dati web di UN mese. dati = {imp, iva, lrd, nd}. */
+export async function salvaMeseWeb(anno, mese, dati) {
+  const d = getDb();
+  const ref = doc(d, COLLECTION, `web_${anno}`);
+  const snap = await getDoc(ref);
+  const cur = snap.exists() ? snap.data() : { tipo: "web", anno, mesi: {} };
+  cur.mesi = cur.mesi || {};
+  const ora = new Date().toISOString();
+  cur.mesi[String(mese)] = { ...dati, aggiornatoIl: ora };
+  cur.aggiornatoIl = ora;
+  await setDoc(ref, cur);
+
+  const meta = (await leggiMeta()) || { anni: {} };
+  meta.web = meta.web || {};
+  meta.web[anno] = { mesi: Object.keys(cur.mesi).length, aggiornatoIl: ora };
+  meta.updatedAt = ora;
+  await setDoc(doc(d, COLLECTION, "meta"), meta);
+  return { web: cur, meta };
+}
+
+/** Elimina i dati web di UN mese; rimuove il documento se resta vuoto. */
+export async function eliminaMeseWeb(anno, mese) {
+  const d = getDb();
+  const ref = doc(d, COLLECTION, `web_${anno}`);
+  const snap = await getDoc(ref);
+  if (!snap.exists()) return { web: null, meta: await leggiMeta() };
+  const cur = snap.data();
+  delete (cur.mesi || {})[String(mese)];
+  const ora = new Date().toISOString();
+  const meta = (await leggiMeta()) || { anni: {} };
+  meta.web = meta.web || {};
+
+  let webOut = null;
+  if (Object.keys(cur.mesi || {}).length === 0) {
+    await deleteDoc(ref);
+    delete meta.web[anno];
+  } else {
+    cur.aggiornatoIl = ora;
+    await setDoc(ref, cur);
+    meta.web[anno] = { mesi: Object.keys(cur.mesi).length, aggiornatoIl: ora };
+    webOut = cur;
+  }
+  meta.updatedAt = ora;
+  await setDoc(doc(d, COLLECTION, "meta"), meta);
+  return { web: webOut, meta };
 }
 
 // ---------- ELIMINAZIONE anno ----------

@@ -2,11 +2,12 @@
 // STATE & QUERY ENGINE — filtri globali e aggregazioni in memoria
 // row: [cIdx, mese, canale, sede, tipo, imp, iva, lrd, nDoc]
 // ============================================================
-import { CANALI, SEDI, TIPI, MESI } from "./config.js";
+import { CANALI, SEDI, TIPI, MESI, CANALE_WEB, CLIENTE_WEB } from "./config.js";
 
 export const state = {
   meta: null,
   anni: {},          // anno → dataset { anno, clienti, rows }
+  web: {},           // anno → doc web_{anno} { mesi: { "1": {imp,iva,lrd,nd} } }
   filtri: {
     annoA: null,
     annoB: null,
@@ -24,6 +25,38 @@ export function notify() { state.listeners.forEach(fn => fn()); }
 
 export function anniDisponibili() {
   return Object.keys(state.anni).map(Number).sort((a, b) => b - a);
+}
+
+// ---------- Corrispettivi Web: merge nel dataset annuale ----------
+// Rimuove le righe web esistenti e re-inserisce quelle di state.web[anno]
+// sul cliente contenitore CLIENTE_WEB (idempotente: chiamabile dopo ogni
+// caricamento/ri-import senza rischio di doppi conteggi).
+export function applicaWeb(anno) {
+  anno = Number(anno);
+  const w = state.web[anno];
+  let ds = state.anni[anno];
+  if (ds) ds.rows = ds.rows.filter(r => r[2] !== CANALE_WEB);
+
+  const mesi = w && w.mesi ? Object.keys(w.mesi) : [];
+  if (!mesi.length) {
+    // se il dataset esisteva solo per il web, rimuovilo
+    if (ds && !ds.rows.length) delete state.anni[anno];
+    return;
+  }
+  if (!ds) {
+    ds = { anno, clienti: [], rows: [] };
+    state.anni[anno] = ds;
+  }
+  let idx = ds.clienti.findIndex(c => c.cod === CLIENTE_WEB.cod);
+  if (idx === -1) {
+    idx = ds.clienti.length;
+    ds.clienti.push({ cod: CLIENTE_WEB.cod, nome: CLIENTE_WEB.nome });
+  }
+  for (const m of mesi) {
+    const d = w.mesi[m];
+    // row: [cIdx, mese, canale, sede, tipo, imp, iva, lrd, nDoc]
+    ds.rows.push([idx, Number(m), CANALE_WEB, 0, TIPI.VENDITA, d.imp, d.iva, d.lrd, d.nd]);
+  }
 }
 
 // ---------- formattazione ----------

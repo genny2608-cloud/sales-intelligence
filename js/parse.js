@@ -126,6 +126,52 @@ export function parseCorrispettivi(righe, annoAtteso, isReso) {
   return { movs, stats };
 }
 
+// ---------- Parser 4: Corrispettivi Web (Prospetto del venduto) ----------
+// Tracciato: una riga per intestatario, senza date. Colonne (indice):
+// 61 "Totali per Intestatario: ..." · 63 imponibile · 64 imposta
+// 70/71 gran totale del report (solo su ultima riga) → usato come
+// SECONDO calcolo indipendente per la quadratura.
+// I valori sono GIÀ imponibili: nessuno scorporo IVA.
+export function parseCorrispettiviWeb(righe) {
+  const stats = { righe: 0, importate: 0, scartate: 0,
+                  totImponibile: 0, totImposta: 0, totLordo: 0,
+                  totReport: null, totReportImposta: null, quadra: null };
+
+  for (let i = 1; i < righe.length; i++) {
+    const r = righe[i];
+    if (!r || r.length < 65) continue;
+    stats.righe++;
+
+    const lbl = pulisci(r[61]);
+    if (!/^TOTALI PER INTESTATARIO/i.test(lbl.toUpperCase())) { stats.scartate++; continue; }
+
+    stats.totImponibile += numIT(r[63]);
+    stats.totImposta += numIT(r[64]);
+    stats.importate++;
+
+    // gran totale del report (presente solo sull'ultima riga dati)
+    if (r.length > 71 && String(r[70] || "").trim()) {
+      stats.totReport = numIT(r[70]);
+      stats.totReportImposta = numIT(r[71]);
+    }
+  }
+
+  stats.totImponibile = Math.round(stats.totImponibile * 100) / 100;
+  stats.totImposta = Math.round(stats.totImposta * 100) / 100;
+  stats.totLordo = Math.round((stats.totImponibile + stats.totImposta) * 100) / 100;
+  if (stats.totReport !== null)
+    stats.quadra = Math.abs(stats.totImponibile - stats.totReport) < 0.011;
+
+  // dato mensile aggregato: nd = numero di intestatari (acquirenti) nel mese
+  const mese = {
+    imp: stats.totImponibile,
+    iva: stats.totImposta,
+    lrd: stats.totLordo,
+    nd: stats.importate
+  };
+  return { mese, stats };
+}
+
 // ---------- Aggregazione: movimenti → dataset compatto per Firestore ----------
 // rows: [cIdx, mese, canale, sede, tipo, imp, iva, lrd, nDoc]
 export function aggrega(anno, tuttiMovs) {
